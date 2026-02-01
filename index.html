@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>指宿沖の・レッドモンスターを釣れ！ Red Monster Edition</title>
+    <style>
+        body { background: #000b1a; color: white; text-align: center; font-family: sans-serif; margin: 0; overflow: hidden; user-select: none; touch-action: manipulation; }
+        #info { background: rgba(0,0,0,0.9); padding: 10px; border-bottom: 2px solid #00d2ff; position: relative; z-index: 10; }
+        canvas { display: block; margin: 0 auto; width: 100%; max-width: 600px; height: auto; border-bottom: 1px solid #444; }
+        .controls { padding: 15px 10px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; background: #001f3f; min-height: 120px; }
+        button { padding: 12px 5px; font-size: 14px; cursor: pointer; border-radius: 8px; border: none; font-weight: bold; color: #001529; -webkit-tap-highlight-color: transparent; }
+        .btn-action { background: #00d2ff; }
+        .btn-full { grid-column: span 3; height: 60px; font-size: 18px; }
+        .btn-fight { background: #ffcc00; display: none; }
+        .btn-hook { background: #ff416c; color: white; display: none; }
+        .btn-sub { background: #2ecc71; color: white; padding: 5px 10px; margin-top: 5px; font-size: 12px; border: 1px solid #fff; }
+        .btn-reset { background: #ff416c; color: white; margin-top: 30px; padding: 5px 15px; font-size: 11px; opacity: 0.7; }
+        #tackle-display { font-size: 0.75rem; color: #aaa; margin-top: 4px; border-top: 1px solid #333; padding-top: 4px; display: flex; justify-content: space-around; }
+        .location-tag { color: #fff; background: #005073; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem; margin-bottom: 5px; display: inline-block; }
+        #unlock-banner { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%) scale(0.5); background: rgba(0, 210, 255, 0.9); color: #fff; padding: 20px 40px; border-radius: 50px; font-size: 20px; font-weight: bold; border: 3px solid #fff; box-shadow: 0 0 20px #00d2ff; z-index: 500; display: none; pointer-events: none; transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        #unlock-banner.show { display: block; transform: translate(-50%, -50%) scale(1); }
+        #gauge-container { width: 80%; height: 20px; background: #333; margin: 10px auto; display: none; border: 1px solid #fff; border-radius: 10px; overflow: hidden; }
+        #gauge-bar { width: 40%; height: 100%; background: #2ecc71; }
+        #status-msg { font-size: 1.1rem; color: #ffcc00; min-height: 1.5em; margin: 5px 0; font-weight: bold; }
+        #start-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,21,41,0.95); z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .select-group { margin: 8px 0; width: 80%; max-width: 300px; text-align: left; }
+        .select-group label { display: block; font-size: 11px; color: #00d2ff; }
+        select { width: 100%; padding: 8px; background: #222; color: white; border: 1px solid #00d2ff; border-radius: 5px; }
+        .modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; max-width: 400px; background: #001f3f; border: 2px solid #00d2ff; padding: 20px; z-index: 300; border-radius: 15px; max-height: 80vh; overflow-y: auto; }
+        .collection-item, .shop-item { display: flex; flex-direction: column; border-bottom: 1px solid #333; padding: 10px 0; font-size: 14px; text-align: left; }
+        /* 派手な演出用のフラッシュ */
+        #flash-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; opacity: 0; pointer-events: none; z-index: 1000; }
+    </style>
+</head>
+<body>
+
+<div id="flash-overlay"></div>
+<div id="unlock-banner">NEW UNLOCK!</div>
+
+<div id="start-screen">
+    <h2 style="color:#00d2ff;">指宿沖の・レッドモンスターを釣れ</h2>
+    <div class="select-group"><label>釣り場</label><select id="select-location"></select></div>
+    <div class="select-group"><label>ロッド</label><select id="select-rod"></select></div>
+    <div class="select-group"><label>リール</label><select id="select-reel"></select></div>
+    <button onclick="startGame()" style="background:#00d2ff; width:200px; height:50px; margin-top:20px;">釣り開始！</button>
+    <button class="btn-reset" onclick="resetGameData()">セーブデータを初期化する</button>
+</div>
+
+<div id="collection-modal" class="modal">
+    <h3>🦑 釣果図鑑</h3>
+    <div id="collection-list"></div>
+    <button onclick="toggleModal('collection-modal')" style="background:#444; color:white; width:100%; padding:10px; margin-top:10px;">閉じる</button>
+</div>
+
+<div id="shop-modal" class="modal">
+    <h3>🛒 エギショップ</h3>
+    <div style="background: #001529; padding: 5px; border-radius: 5px; margin-bottom: 10px; color: #ffcc00; font-weight: bold;">
+        所持金: <span id="shop-money">0</span> G
+    </div>
+    <div id="shop-list"></div>
+    <button onclick="toggleModal('shop-modal')" style="background:#444; color:white; width:100%; padding:10px; margin-top:10px;">閉じる</button>
+</div>
+
+<div id="info">
+    <div id="display-loc" class="location-tag">未選択</div>
+    <div id="status-msg">エリアを選択してください</div>
+    <div id="gauge-container"><div id="gauge-bar"></div></div>
+    <div class="stats" style="font-size: 0.9rem; color: #00d2ff;">
+        <span id="current-depth">0.0</span>m / <span id="target-depth">--</span>m | 釣果: <span id="score-val">0</span> 杯
+        <br>
+        <span style="color: #ffcc00;">所持金: <span id="money-val">0</span> G</span>
+        <br>
+        <button class="btn-sub" onclick="toggleModal('collection-modal')">🦑 図鑑</button>
+        <button class="btn-sub" onclick="toggleModal('shop-modal')" style="background: #e67e22;">🛒 ショップ</button>
+        <button class="btn-sub" onclick="showStartScreen()" style="background:#444;">⚙ 設定</button>
+    </div>
+    <div id="tackle-display">
+        <span>竿: <span id="disp-rod">--</span></span>
+        <span>糸巻: <span id="disp-reel">--</span></span>
+        <span>餌木: <span id="disp-egi">--</span></span>
+    </div>
+    <div id="dist-container" style="display:none; color: #ff416c; font-weight:bold;">残り: <span id="dist-val">--</span>m</div>
+</div>
+
+<canvas id="gameCanvas" width="600" height="400"></canvas>
+
+<div class="controls">
+    <button id="btn-fall" class="btn-action" onclick="actionFall()">フォール</button>
+    <button id="btn-jerk" class="btn-action" onclick="actionJerk()" disabled>シャクリ</button>
+    <button id="btn-stay" class="btn-action" onclick="actionStay()" disabled>ステイ</button>
+    <button id="btn-hook" class="btn-hook btn-full" onclick="actionHook()">💥 合わせ！</button>
+    <button id="btn-reel" class="btn-fight btn-full">🎣 リールを巻く</button>
+</div>
+
+<script>
+    // --- 音声エンジン ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playJerkSound() { if (audioCtx.state === 'suspended') audioCtx.resume(); const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.type = 'triangle'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.1); gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.15); }
+    function playHitSound() { const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.type = 'sine'; osc.frequency.setValueAtTime(880, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(1760, audioCtx.currentTime + 0.05); gain.gain.setValueAtTime(0.2, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.2); }
+    function playWinSound() { const notes = [523.25, 659.25, 783.99, 1046.50]; notes.forEach((freq, i) => { const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.1); gain.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.1); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i * 0.1 + 0.3); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(audioCtx.currentTime + i * 0.1); osc.stop(audioCtx.currentTime + i * 0.1 + 0.3); }); }
+    let dragInterval = null;
+    function startDragSound() { if (dragInterval) return; dragInterval = setInterval(() => { const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.type = 'square'; osc.frequency.setValueAtTime(800 + Math.random() * 400, audioCtx.currentTime); gain.gain.setValueAtTime(0.05, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.03); }, 60); }
+    function stopDragSound() { if (dragInterval) { clearInterval(dragInterval); dragInterval = null; } }
+
+    // --- ゲーム設定 ---
+    const LOCATIONS = [
+        { id: "iwasaki", name: "岩崎ホテル沖", req: 0, depth: [10, 15], color: "#005073", redProb: 0.05 },
+        { id: "yamagawa", name: "山川沖", req: 2, depth: [15, 20], color: "#003d5c", redProb: 0.15 },
+        { id: "ibusuki", name: "指宿沖", req: 10, depth: [20, 30], color: "#001b2e", redProb: 0.30 }
+    ];
+    const ROD_LIST = [{id:"bb", name:"Sephia BB", req:0}, {id:"ss", name:"Sephia SS", req:2}, {id:"xr", name:"Sephia XR", req:5}, {id:"xtune", name:"Sephia エクスチューン", req:10}, {id:"limited", name:"Sephia Limited", req:15}];
+    const REEL_LIST = [{id:"bb", name:"Sephia BB", req:0}, {id:"ss", name:"Sephia SS", req:2}, {id:"stella", name:"STELLA", req:10}];
+    
+    // エギショップ（幻のエギを追加）
+    const EGI_SHOP = [
+        { id: "pink", name: "エギ王 Live (ピンク)", price: 0, speed: 0.12, color: "#ff00ff", desc: "初期装備" },
+        { id: "orange", name: "エギ王 Live (オレンジ)", price: 3000, speed: 0.15, color: "#ff6600", desc: "沈下速度UP" },
+        { id: "purple", name: "エギ王 K (パープル)", price: 8000, speed: 0.18, color: "#800080", desc: "安定沈下" },
+        { id: "gold", name: "漆黒のレッドモンスターSP", price: 25000, speed: 0.25, color: "#ffd700", desc: "最高速" },
+        { id: "dartmax_purple", name: "ダートマックスTrパープル", price: 50000, speed: 0.35, color: "#9932cc", desc: "伝説の餌木", secret: true }
+    ];
+
+    let state = 'idle', currentDepth = 0, targetDepth = 0;
+    let score = parseInt(localStorage.getItem('squidScore')) || 0;
+    let money = parseInt(localStorage.getItem('fishingMoney')) || 0;
+    let redCount = parseInt(localStorage.getItem('redSquidScore')) || 0;
+    let giantCaught = localStorage.getItem('giantCaught') === 'true'; // ダイオウイカ捕獲フラグ
+    let maxWeightNormal = parseInt(localStorage.getItem('maxWeightNormal')) || 0;
+    let maxWeightRed = parseInt(localStorage.getItem('maxWeightRed')) || 0;
+    let ownedEgis = JSON.parse(localStorage.getItem('ownedEgis')) || ["pink"];
+    let currentEgiId = localStorage.getItem('currentEgiId') || "pink";
+    let selectedEgi = EGI_SHOP.find(e => e.id === currentEgiId) || EGI_SHOP[0];
+    let currentRodId = localStorage.getItem('currentRodId') || "bb";
+    let currentReelId = localStorage.getItem('currentReelId') || "bb";
+
+    let selectedLocObj = LOCATIONS[0], seabedObjects = [], envSquids = [], jerkCount = 0;
+    let attackerSquid = null, squidDist = 0, tension = 40, isReeling = false, timers = [];
+    let particles = []; // 演出用パーティクル
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const msg = document.getElementById('status-msg');
+
+    function saveStats() {
+        localStorage.setItem('squidScore', score);
+        localStorage.setItem('redSquidScore', redCount);
+        localStorage.setItem('fishingMoney', money);
+        localStorage.setItem('ownedEgis', JSON.stringify(ownedEgis));
+        localStorage.setItem('currentEgiId', currentEgiId);
+        localStorage.setItem('currentRodId', currentRodId);
+        localStorage.setItem('currentReelId', currentReelId);
+        localStorage.setItem('giantCaught', giantCaught);
+        document.getElementById('score-val').innerText = score;
+        document.getElementById('money-val').innerText = money;
+        updateTackleDisplay();
+    }
+
+    function updateTackleDisplay() {
+        const rod = ROD_LIST.find(r => r.id === currentRodId);
+        const reel = REEL_LIST.find(r => r.id === currentReelId);
+        document.getElementById('disp-rod').innerText = rod ? rod.name : "--";
+        document.getElementById('disp-reel').innerText = reel ? reel.name : "--";
+        document.getElementById('disp-egi').innerText = selectedEgi.name;
+        document.getElementById('display-loc').innerText = "📍 " + selectedLocObj.name;
+    }
+
+    function resetGameData() { if (confirm("全データをリセットしますか？")) { localStorage.clear(); location.reload(); } }
+
+    // --- 演出用関数 ---
+    function triggerGiantSquidWin() {
+        const flash = document.getElementById('flash-overlay');
+        flash.style.opacity = '1';
+        let opacity = 1;
+        const fade = setInterval(() => {
+            opacity -= 0.05;
+            flash.style.opacity = opacity;
+            if (opacity <= 0) clearInterval(fade);
+        }, 50);
+
+        // 紙吹雪パーティクル生成
+        for (let i = 0; i < 100; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: -10,
+                vx: (Math.random() - 0.5) * 10,
+                vy: Math.random() * 5 + 5,
+                color: `hsl(${Math.random() * 360}, 100%, 50%)`,
+                size: Math.random() * 8 + 4
+            });
+        }
+    }
+
+    function updateParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy;
+            if (p.y > canvas.height) particles.splice(i, 1);
+            else {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            }
+        }
+    }
+
+    function drawSquid(x, y, scale, alpha, angle, color, isHitState, isFighting) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (isFighting) { ctx.rotate(Math.PI / 2 + angle); ctx.scale(-scale, scale); } 
+        else { ctx.rotate(Math.PI / 2 + angle); ctx.scale(scale, scale); }
+        ctx.globalAlpha = alpha;
+        const t = Date.now() * 0.005;
+        if (isHitState || isFighting) {
+            ctx.strokeStyle = color; ctx.lineWidth = 2 * scale;
+            let armLen = isHitState ? (Math.sin(Date.now()*0.02)*10 + 45) : 40;
+            for (let side of [-1, 1]) {
+                ctx.beginPath(); ctx.moveTo(side * 5, 35);
+                ctx.quadraticCurveTo(side * 15, 50, side * 8, 35 + armLen);
+                ctx.stroke(); ctx.fillStyle = color;
+                ctx.beginPath(); ctx.arc(side * 8, 35 + armLen, 3, 0, Math.PI*2); ctx.fill();
+            }
+        }
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.moveTo(0, -40); ctx.quadraticCurveTo(-28, -35, -18, -10); ctx.lineTo(18, -10); ctx.quadraticCurveTo(28, -35, 0, -40); ctx.fill();
+        let grad = ctx.createLinearGradient(-20, 0, 20, 0); 
+        grad.addColorStop(0, color); grad.addColorStop(0.5, (color==="#ff0000"||color==="#8b0000") ? "#ff6666" : "#fff"); grad.addColorStop(1, color);
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(0, 0, 20, 38, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(-9, 32, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(9, 32, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = (color==="#ff0000"||color==="#8b0000") ? "#440000" : "#fff"; ctx.lineWidth = 2.5;
+        for (let i = 0; i < 8; i++) {
+            ctx.beginPath(); ctx.moveTo(-12 + (i * 3.5), 38);
+            let footWave = Math.sin(t + i * 0.8) * (isFighting ? 3 : 8);
+            ctx.quadraticCurveTo(-15 + (i * 4), 50 + footWave, -12 + (i * 3.5), 60 + footWave); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawEgi(x, y, color, angle) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.scale(0.8, 0.8);
+        ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.quadraticCurveTo(0, -12, 25, -2); ctx.quadraticCurveTo(35, 0, 30, 5); ctx.quadraticCurveTo(15, 10, -5, 5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(-8, -1, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "black"; ctx.beginPath(); ctx.arc(-9, -1, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#aaa"; ctx.lineWidth = 1.5;
+        for(let i=0; i<5; i++) { ctx.beginPath(); ctx.moveTo(30, 2); let hAngle = (i * 40) * Math.PI / 180; ctx.lineTo(30 + Math.cos(hAngle)*8, 2 + Math.sin(hAngle)*5); ctx.stroke(); }
+        ctx.restore();
+    }
+
+    function initSeabed() { seabedObjects = []; for (let i = 0; i < 20; i++) seabedObjects.push({ x: Math.random() * 800, y: 385, type: Math.random() > 0.4 ? 'rock' : 'weed', size: 25 + Math.random() * 30, offset: Math.random() * Math.PI * 2 }); }
+    function initEnvSquids() { envSquids = []; for (let i = 0; i < 5; i++) envSquids.push({ x: Math.random() * 600, baseY: 100 + Math.random() * 200, y: 0, scale: 0.2 + Math.random() * 0.15, speed: 0.4 + Math.random() * 0.6, alpha: 0.1 + Math.random() * 0.15, phase: Math.random() * Math.PI * 2 }); }
+
+    function actionFall() {
+        timers.forEach(clearTimeout);
+        const [min, max] = selectedLocObj.depth;
+        targetDepth = (Math.random() * (max - min) + min).toFixed(1);
+        document.getElementById('target-depth').innerText = targetDepth;
+        currentDepth = 0; state = 'falling'; jerkCount = 0;
+        msg.innerText = "フォール中...";
+        setBtn('btn-fall', false); setBtn('btn-jerk', false); setBtn('btn-stay', false);
+    }
+
+    function actionJerk() {
+        if (state === 'bottom' || state === 'staying') {
+            playJerkSound(); jerkCount++; currentDepth = Math.max(0, currentDepth - 2.0);
+            msg.innerText = `シャクリ！(${jerkCount}/3)`;
+            setBtn('btn-stay', true); if (jerkCount >= 3) setBtn('btn-jerk', false);
+        }
+    }
+
+    function actionStay() {
+        state = 'staying'; msg.innerText = "ステイ... ティップに注目";
+        setBtn('btn-stay', false); setBtn('btn-jerk', false);
+        
+        if (Math.random() < 0.3) {
+            let isRed = Math.random() < selectedLocObj.redProb;
+            let isGiant = (currentRodId === 'limited' && isRed && Math.random() < 0.5); 
+
+            attackerSquid = { 
+                x: 750, 
+                scale: isGiant ? 5.0 : (isRed ? 1.1 : 0.75), 
+                color: isGiant ? "#8b0000" : (isRed ? "#ff0000" : "#ffffff"), 
+                isRed: isRed, 
+                isGiant: isGiant,
+                currentX: 750 
+            };
+
+            timers.push(setTimeout(() => {
+                if (state === 'staying') {
+                    state = 'hit'; 
+                    msg.innerText = attackerSquid.isGiant ? "⚠️ 警告：ダイオウイカ出現！" : (attackerSquid.isRed ? "💥 巨大なアタリ！" : "💥 アタリ！");
+                    document.getElementById('btn-hook').style.display = 'block';
+                    timers.push(setTimeout(() => { if (state === 'hit') endGame("見切られた..."); }, 1300));
+                }
+            }, 1500 + Math.random() * 2000));
+        } else {
+            timers.push(setTimeout(() => { if (state === 'staying') endGame("イカはいなかったようだ..."); }, 4000));
+        }
+    }
+
+    function actionHook() {
+        if (state === 'hit') {
+            playHitSound(); state = 'fighting'; squidDist = currentDepth; tension = 40;
+            attackerSquid.currentX = 300; 
+            document.getElementById('btn-hook').style.display = 'none';
+            document.getElementById('btn-reel').style.display = 'block';
+            document.getElementById('gauge-container').style.display = 'block';
+            document.getElementById('dist-container').style.display = 'block';
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let grd = ctx.createLinearGradient(0, 0, 0, 400);
+        grd.addColorStop(0, "#005073"); grd.addColorStop(0.8, selectedLocObj.color); grd.addColorStop(1, "#1a1105");
+        ctx.fillStyle = grd; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        envSquids.forEach(s => {
+            s.x -= s.speed; s.y = s.baseY + Math.sin(Date.now()*0.001 + s.phase)*20;
+            if(s.x < -100) s.x = 700;
+            drawSquid(s.x, s.y, s.scale, s.alpha, 0, "#fff", false, false);
+        });
+
+        ctx.fillStyle = "#1a1105"; ctx.fillRect(0, 380, 600, 20);
+        seabedObjects.forEach(obj => {
+            obj.x -= 0.6; if (obj.x < -60) obj.x = 660;
+            if (obj.type === 'weed') {
+                ctx.strokeStyle = "#005a32"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(obj.x, 385);
+                ctx.bezierCurveTo(obj.x-10, 380, obj.x, 385-obj.size/2, obj.x, 385-obj.size); ctx.stroke();
+            } else { ctx.fillStyle = "#3d2b1f"; ctx.fillRect(obj.x, 375, obj.size, 12); }
+        });
+
+        const maxD = Math.max(targetDepth, 15);
+        let egiY = 40 + (currentDepth/maxD)*320;
+        if (state === 'fighting') egiY = 40 + (squidDist/maxD)*320;
+        
+        let tipX = 150, tipY = 50;
+        if (state === 'hit') tipY += 30;
+        if (state === 'fighting') tipY += (tension/2);
+        
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(80, 0, tipX, tipY); ctx.stroke();
+        
+        let egiX = 300;
+        if (state === 'fighting') egiX = attackerSquid.currentX;
+        ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.lineTo(egiX, egiY); ctx.stroke();
+        
+        let egiAngle = (state === 'falling') ? Math.PI / 4 : 0; 
+        drawEgi(egiX, egiY, selectedEgi.color, egiAngle);
+
+        if (state === 'falling') {
+            if (currentDepth < targetDepth) currentDepth += selectedEgi.speed;
+            else { currentDepth = parseFloat(targetDepth); state = 'bottom'; setBtn('btn-jerk', true); setBtn('btn-stay', true); msg.innerText = "着底！"; }
+        }
+
+        if (attackerSquid && (state === 'hit' || state === 'staying')) {
+            attackerSquid.currentX += (300 - attackerSquid.currentX) * 0.05;
+            drawSquid(attackerSquid.currentX, egiY, attackerSquid.scale, 0.85, 0.1, attackerSquid.color, (state==='hit'), false);
+        }
+
+        if (state === 'fighting') {
+            if (!isReeling) { tension -= 0.8; squidDist += 0.03; startDragSound(); } 
+            else { tension += 0.5; squidDist -= 0.05; stopDragSound(); }
+            
+            document.getElementById('gauge-bar').style.width = tension + "%";
+            document.getElementById('dist-val').innerText = Math.max(0, squidDist).toFixed(1);
+            
+            let jetShake = Math.sin(Date.now() * 0.03) * (attackerSquid.isGiant ? 15 : 5);
+            let targetX = isReeling ? 320 : 480; 
+            attackerSquid.currentX += (targetX - attackerSquid.currentX) * 0.05;
+            drawSquid(attackerSquid.currentX + jetShake, egiY, attackerSquid.scale, 1, 0, attackerSquid.color, true, true);
+
+            if (tension > 98 || tension < 2) endGame("ラインブレイク！バラした...");
+            if (squidDist <= 0) { 
+                playWinSound();
+                let weight;
+                if (attackerSquid.isGiant) {
+                    weight = Math.floor(9000 + Math.random() * 13500);
+                    redCount++; if (weight > maxWeightRed) maxWeightRed = weight;
+                    giantCaught = true; // 初回捕獲
+                    triggerGiantSquidWin(); // ド派手演出
+                    endGame(`伝説降臨！ダイオウイカ ${weight}g🎉`);
+                } else if (attackerSquid.isRed) {
+                    weight = Math.floor(1800 + Math.random() * 2700);
+                    redCount++; if (weight > maxWeightRed) maxWeightRed = weight;
+                    endGame(`レッドモンスター ${weight}g🎉`);
+                } else {
+                    weight = Math.floor(400 + Math.random() * 800);
+                    score++; if (weight > maxWeightNormal) maxWeightNormal = weight;
+                    endGame(`アオリイカ ${weight}g🎉`);
+                }
+                money += weight;
+                checkUnlocks(score + redCount - 1, score + redCount);
+            }
+        }
+        updateParticles();
+        document.getElementById('current-depth').innerText = parseFloat(currentDepth).toFixed(1);
+        requestAnimationFrame(draw);
+    }
+
+    function setBtn(id, e) { document.getElementById(id).disabled = !e; }
+    function endGame(t) { 
+        state = 'idle'; msg.innerText = t; attackerSquid = null; stopDragSound();
+        document.getElementById('btn-reel').style.display = 'none';
+        document.getElementById('gauge-container').style.display = 'none';
+        document.getElementById('dist-container').style.display = 'none';
+        document.getElementById('btn-hook').style.display = 'none';
+        setBtn('btn-fall', true); setBtn('btn-jerk', false); setBtn('btn-stay', false);
+        saveStats();
+    }
+
+    function startGame() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        selectedLocObj = LOCATIONS.find(l => l.id === document.getElementById('select-location').value);
+        currentRodId = document.getElementById('select-rod').value;
+        currentReelId = document.getElementById('select-reel').value;
+        document.getElementById('start-screen').style.display = 'none';
+        initSeabed(); initEnvSquids(); saveStats();
+    }
+
+    function toggleModal(modalId) {
+        const modal = document.getElementById(modalId);
+        if (modal.style.display === 'block') modal.style.display = 'none';
+        else {
+            if (modalId === 'collection-modal') updateCollectionList();
+            if (modalId === 'shop-modal') updateShopList();
+            modal.style.display = 'block';
+        }
+    }
+
+    function updateCollectionList() {
+        document.getElementById('collection-list').innerHTML = `<div class="collection-item"><span>累計釣果: ${score} 杯</span><span>通常ベスト: ${maxWeightNormal}g</span></div><div class="collection-item" style="color:#ff416c"><span>RED/GIANT: ${redCount} 杯</span><span>RED/GIANTベスト: ${maxWeightRed}g</span></div>`;
+    }
+
+    function updateShopList() {
+        document.getElementById('shop-money').innerText = money;
+        const list = document.getElementById('shop-list'); list.innerHTML = "";
+        EGI_SHOP.forEach(item => {
+            // シークレットアイテム（ダイオウイカ捕獲済みの場合のみ表示）
+            if (item.secret && !giantCaught) return;
+
+            const isOwned = ownedEgis.includes(item.id); const isSelected = currentEgiId === item.id;
+            list.innerHTML += `<div class="shop-item"><div style="display:flex;justify-content:space-between"><span><b style="color:${item.color}">🦑</b> ${item.name}</span>${isOwned ? `<button class="btn-buy owned" onclick="selectEgi('${item.id}')">${isSelected ? '装着中' : '装着'}</button>` : `<button class="btn-buy" onclick="buyEgi('${item.id}', ${item.price})">${item.price}G</button>`}</div></div>`;
+        });
+    }
+
+    function buyEgi(id, price) { if (money >= price) { money -= price; ownedEgis.push(id); saveStats(); updateShopList(); } else { alert("所持金が足りません！"); } }
+    function selectEgi(id) { currentEgiId = id; selectedEgi = EGI_SHOP.find(e => e.id === id); saveStats(); updateShopList(); }
+    
+    function updateSelections() {
+        const locS = document.getElementById('select-location'), rodS = document.getElementById('select-rod'), reelS = document.getElementById('select-reel');
+        locS.innerHTML = ""; rodS.innerHTML = ""; reelS.innerHTML = "";
+        LOCATIONS.forEach(l => { if (score+redCount >= l.req) locS.add(new Option(l.name, l.id)); });
+        ROD_LIST.forEach(r => { if (score+redCount >= r.req) rodS.add(new Option(r.name, r.id)); });
+        REEL_LIST.forEach(r => { if (score+redCount >= r.req) reelS.add(new Option(r.name, r.id)); });
+    }
+
+    function checkUnlocks(oldS, newS) { if (newS > oldS) { const banner = document.getElementById('unlock-banner'); banner.classList.add('show'); setTimeout(() => banner.classList.remove('show'), 2000); } }
+    function showStartScreen() { updateSelections(); document.getElementById('start-screen').style.display = 'flex'; }
+
+    const rb = document.getElementById('btn-reel');
+    rb.onmousedown = () => isReeling = true; window.onmouseup = () => isReeling = false;
+    rb.ontouchstart = (e) => { e.preventDefault(); isReeling = true; }; rb.ontouchend = () => isReeling = false;
+
+    updateSelections(); updateTackleDisplay(); draw();
+</script>
+</body>
+</html>
